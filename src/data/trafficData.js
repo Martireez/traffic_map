@@ -1,5 +1,5 @@
 // API ключ TomTom (вставь свой ключ вместо 'YOUR_API_KEY')
-var API_KEY = 'YOUR_API_KEY';
+var API_KEY = 'kSYuLbop4ZpXpliVgoUgtU8gW4p3TXpU';
 
 // Базовый URL API
 var BASE_URL = 'https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json';

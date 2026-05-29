@@ -48,10 +48,10 @@ function MapScreen() {
     return Math.floor(Math.random() * 10 + 5);
   }
 
-  // Начальная позиция карты (Москва)
+  // Начальная позиция карты (Калуга)
   var initialRegion = {
-    latitude: 55.755826,
-    longitude: 37.617300,
+    latitude: 54.5074,
+    longitude: 36.2514,
     latitudeDelta: 0.05,
     longitudeDelta: 0.05
   };
