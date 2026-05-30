@@ -1,103 +1,76 @@
-// API ключ TomTom (вставь свой ключ вместо 'YOUR_API_KEY')
+
 var API_KEY = 'kSYuLbop4ZpXpliVgoUgtU8gW4p3TXpU';
 
-// Базовый URL API
 var BASE_URL = 'https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json';
 
-// Координаты для Москвы (можно менять)
-var KALUGA_CENTER = {
-  latitude: 54.5074,
-  longitude: 36.2514
-};
+// Координаты Москвы (ключевые точки)
+var MOSCOW_POINTS = [
+  { id: 1, lat: 55.7558, lon: 37.6173, title: "Красная площадь" },
+  { id: 2, lat: 55.7602, lon: 37.6188, title: "Театральная площадь" },
+  { id: 3, lat: 55.7512, lon: 37.6184, title: "Тверская улица" },
+  { id: 4, lat: 55.7887, lon: 37.5370, title: "Парк Победы" }
+];
 
-// Функция получения данных о трафике
 export async function fetchTrafficData() {
-  try {
-    var url = `${BASE_URL}?key=${API_KEY}&point=${KALUGA_CENTER.latitude},${KALUGA_CENTER.longitude}&radius=5000`;
-    
-    var response = await fetch(url);
-    var data = await response.json();
-    
-    // Преобразуем данные в наш формат
-    return parseTrafficData(data);
-  } catch (error) {
-    console.log('Ошибка получения данных:', error);
-    return getMockData(); // Возвращаем моковые данные при ошибке
+  if (!API_KEY || API_KEY === 'YOUR_API_KEY') {
+    console.warn('API ключ не вставлен. Используются тестовые данные.');
+    return getMockData();
   }
+
+  var results = [];
+
+  // Простой цикл для запроса каждой точки
+  for (var i = 0; i < MOSCOW_POINTS.length; i++) {
+    var point = MOSCOW_POINTS[i];
+    try {
+      var url = `${BASE_URL}?key=${API_KEY}&point=${point.lat},${point.lon}`;
+      var response = await fetch(url);
+      var data = await response.json();
+
+      if (data && data.flowSegmentData) {
+        var speed = data.flowSegmentData.currentSpeed;
+        var freeFlow = data.flowSegmentData.freeFlowSpeed;
+        var ratio = speed / freeFlow;
+        
+        var level = 'medium';
+        if (ratio > 0.8) level = 'free';
+        else if (ratio < 0.5) level = 'heavy';
+
+        results.push({
+          id: point.id,
+          coordinate: { latitude: point.lat, longitude: point.lon },
+          title: point.title,
+          description: getTrafficDescription(level),
+          level: level,
+          speed: speed,
+          freeFlowSpeed: freeFlow
+        });
+      }
+    } catch (error) {
+      console.log(`Ошибка загрузки для ${point.title}:`, error.message);
+    }
+  }
+
+  // Если API ничего не вернул, отдаём тестовые данные
+  return results.length > 0 ? results : getMockData();
 }
 
-// Парсинг данных API
-function parseTrafficData(apiData) {
-  var markers = [];
-  
-  // TomTom возвращает данные о скорости и загруженности
-  var speed = apiData.flowSegmentData.currentSpeed;
-  var freeFlowSpeed = apiData.flowSegmentData.freeFlowSpeed;
-  var trafficLevel = calculateTrafficLevel(speed, freeFlowSpeed);
-  
-  markers.push({
-    id: 1,
-    coordinate: MOSCOW_CENTER,
-    title: "Текущая локация",
-    description: getTrafficDescription(trafficLevel),
-    level: trafficLevel,
-    speed: speed,
-    freeFlowSpeed: freeFlowSpeed
-  });
-  
-  return markers;
-}
-
-// Определение уровня трафика
-function calculateTrafficLevel(currentSpeed, freeFlowSpeed) {
-  var ratio = currentSpeed / freeFlowSpeed;
-  
-  if (ratio > 0.8) return 'free';      // Свободно (>80% от свободной скорости)
-  if (ratio > 0.5) return 'medium';    // Средняя загрузка (50-80%)
-  return 'heavy';                       // Пробка (<50%)
-}
-
-// Описание трафика
 function getTrafficDescription(level) {
   if (level === 'free') return 'Свободно';
   if (level === 'medium') return 'Средняя загрузка';
   return 'Пробка!';
 }
 
-// Моковые данные (если API не доступен)
 function getMockData() {
   return [
-    {
-      id: 1,
-      coordinate: { latitude: 54.5074, longitude: 36.2514 },
-      title: "Площадь Победы",
-      description: "Свободно",
-      level: "free",
-      speed: 50
-    },
-    {
-      id: 2,
-      coordinate: { latitude: 54.5100, longitude: 36.2600 },
-      title: "Улица Кирова",
-      description: "Средняя загрузка",
-      level: "medium",
-      speed: 30
-    },
-    {
-      id: 3,
-      coordinate: { latitude: 54.5050, longitude: 36.2450 },
-      title: "Московская улица",
-      description: "Пробка!",
-      level: "heavy",
-      speed: 10
-    }
+    { id: 1, coordinate: { latitude: 55.7558, longitude: 37.6173 }, title: "Красная площадь", description: "Свободно", level: "free", speed: 50 },
+    { id: 2, coordinate: { latitude: 55.7602, longitude: 37.6188 }, title: "Театральная", description: "Средняя", level: "medium", speed: 25 },
+    { id: 3, coordinate: { latitude: 55.7512, longitude: 37.6184 }, title: "Тверская", description: "Пробка", level: "heavy", speed: 8 }
   ];
 }
 
-// Получение цвета маркера
 export function getMarkerColor(level) {
-  if (level === 'free') return '#4caf50';
-  if (level === 'medium') return '#ffeb3b';
-  if (level === 'heavy') return '#f44336';
-  return '#999';
+  if (level === 'free') return 'green';
+  if (level === 'medium') return 'orange';
+  return 'red';
 }

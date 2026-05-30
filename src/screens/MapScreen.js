@@ -1,162 +1,207 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Button, Text, ActivityIndicator } from 'react-native';
-import MapView from 'react-native-maps';
-import { trafficMarkers, getMarkerColor } from '../data/trafficData';
-import TrafficMarker from '../components/TrafficMarker';
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, Button, Text, ActivityIndicator, Alert, TouchableOpacity } from 'react-native';
+import MapView, { Marker, Callout } from 'react-native-maps';
+import { fetchTrafficData, getMarkerColor } from '../data/trafficData';
 
 function MapScreen() {
-  var [markers, setMarkers] = useState(trafficMarkers);
-  var [loading, setLoading] = useState(false);
+  var [markers, setMarkers] = useState([]);
+  var [loading, setLoading] = useState(true);
+  var [selectedMarker, setSelectedMarker] = useState(null);
 
-  function handleRefresh() {
+  useEffect(function() {
+    loadData();
+  }, []);
+
+  async function loadData() {
     setLoading(true);
-    
-    // Имитация запроса к API (в реальности здесь был бы fetch)
-    setTimeout(function() {
-      // Случайное обновление данных для демонстрации
-      var updated = [];
-      for (var i = 0; i < markers.length; i++) {
-        var m = markers[i];
-        // Случайно меняем уровень загруженности
-        var levels = ['free', 'medium', 'heavy'];
-        var randomLevel = levels[Math.floor(Math.random() * levels.length)];
-        
-        updated.push({
-          id: m.id,
-          coordinate: m.coordinate,
-          title: m.title,
-          description: getDescription(randomLevel),
-          level: randomLevel,
-          speed: getSpeed(randomLevel)
-        });
-      }
-      
-      setMarkers(updated);
+    try {
+      var data = await fetchTrafficData();
+      console.log('Загружено маркеров:', data.length);
+      setMarkers(data);
+    } catch (err) {
+      console.log('Ошибка:', err);
+      Alert.alert('Ошибка', 'Не удалось загрузить данные');
+    } finally {
       setLoading(false);
-    }, 1500);
+    }
   }
 
-  function getDescription(level) {
-    if (level === 'free') return 'Свободно';
-    if (level === 'medium') return 'Средняя загрузка';
-    return 'Пробка!';
+  function handleMarkerPress(marker) {
+    console.log('Нажат маркер:', marker.title);
+    setSelectedMarker(marker);
   }
 
-  function getSpeed(level) {
-    if (level === 'free') return Math.floor(Math.random() * 20 + 50);
-    if (level === 'medium') return Math.floor(Math.random() * 20 + 25);
-    return Math.floor(Math.random() * 10 + 5);
-  }
-
-  // Начальная позиция карты (Калуга)
   var initialRegion = {
-    latitude: 54.5074,
-    longitude: 36.2514,
+    latitude: 55.7558,
+    longitude: 37.6173,
     latitudeDelta: 0.05,
     longitudeDelta: 0.05
   };
 
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#2196f3" />
+        <Text style={{marginTop: 10}}>Загрузка данных...</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Карта дорожной обстановки</Text>
-      
-      <View style={styles.legend}>
-        <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: '#4caf50' }]} />
-          <Text>Свободно</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: '#ffeb3b' }]} />
-          <Text>Средняя</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: '#f44336' }]} />
-          <Text>Пробка</Text>
-        </View>
-      </View>
+      <Text style={styles.title}>Карта загруженности дорог (Москва)</Text>
       
       <MapView
         style={styles.map}
         initialRegion={initialRegion}
-        showsUserLocation={true}
+        showsUserLocation={false}
         showsTraffic={true}
       >
-        {markers.map(function(marker) {
-          return <TrafficMarker key={marker.id} marker={marker} />;
+        {markers && markers.map(function(marker) {
+          var color = getMarkerColor(marker.level);
+          
+          return (
+            <Marker
+              key={marker.id}
+              coordinate={marker.coordinate}
+              title={marker.title}
+              description={marker.description}
+              pinColor={color}
+              onPress={function() { handleMarkerPress(marker); }}
+            >
+              {/* Кружок маркера */}
+              <View style={[styles.markerCircle, { backgroundColor: color }]}>
+                <View style={styles.markerDot} />
+              </View>
+              
+              {/* Всплывающее окно */}
+              <Callout tooltip={true} onPress={function() { handleMarkerPress(marker); }}>
+                <View style={styles.calloutContainer}>
+                  <Text style={styles.calloutTitle}>{marker.title}</Text>
+                  <Text style={styles.calloutText}>{marker.description}</Text>
+                  <Text style={styles.calloutSpeed}>🚗 {marker.speed} км/ч</Text>
+                  {marker.freeFlowSpeed && (
+                    <Text style={styles.calloutFreeFlow}>
+                      Свободно: {marker.freeFlowSpeed} км/ч
+                    </Text>
+                  )}
+                </View>
+              </Callout>
+            </Marker>
+          );
         })}
       </MapView>
+      
+      {/* Информация о выбранном маркере (внизу экрана) */}
+      {selectedMarker && (
+        <View style={styles.infoPanel}>
+          <Text style={styles.infoTitle}>{selectedMarker.title}</Text>
+          <Text style={styles.infoText}>{selectedMarker.description}</Text>
+          <Text style={styles.infoSpeed}>Скорость: {selectedMarker.speed} км/ч</Text>
+          <Button title="Закрыть" onPress={function() { setSelectedMarker(null); }} />
+        </View>
+      )}
       
       <View style={styles.buttonContainer}>
         <Button 
           title="Обновить данные" 
-          onPress={handleRefresh}
+          onPress={loadData}
           disabled={loading}
         />
       </View>
-      
-      {loading && (
-        <View style={styles.loading}>
-          <ActivityIndicator size="large" color="#2196f3" />
-          <Text style={styles.loadingText}>Загрузка данных...</Text>
-        </View>
-      )}
     </View>
   );
 }
 
 var styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff'
-  },
+  container: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    padding: 15,
-    backgroundColor: '#f5f5f5'
+    fontSize: 18, fontWeight: 'bold', textAlign: 'center',
+    padding: 12, backgroundColor: '#f0f0f0'
   },
-  legend: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    padding: 10,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#ddd'
+  map: { flex: 1 },
+  markerCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center'
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5
-  },
-  dot: {
+  markerDot: {
     width: 12,
     height: 12,
-    borderRadius: 6
+    borderRadius: 6,
+    backgroundColor: '#fff'
   },
-  map: {
-    flex: 1
+  calloutContainer: {
+    width: 200,
+    padding: 10,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ddd'
+  },
+  calloutTitle: {
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginBottom: 5
+  },
+  calloutText: {
+    fontSize: 14,
+    marginBottom: 5
+  },
+  calloutSpeed: {
+    color: '#2196f3',
+    fontWeight: 'bold',
+    fontSize: 14
+  },
+  calloutFreeFlow: {
+    color: '#666',
+    fontSize: 12,
+    marginTop: 3
+  },
+  infoPanel: {
+    position: 'absolute',
+    bottom: 80,
+    left: 20,
+    right: 20,
+    backgroundColor: '#fff',
+    padding: 15,
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5
+  },
+  infoTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 5
+  },
+  infoText: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 5
+  },
+  infoSpeed: {
+    fontSize: 16,
+    color: '#2196f3',
+    fontWeight: 'bold',
+    marginBottom: 10
   },
   buttonContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     padding: 15,
     backgroundColor: '#fff',
     borderTopWidth: 1,
     borderTopColor: '#ddd'
-  },
-  loading: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    marginLeft: -75,
-    marginTop: -40,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    padding: 20,
-    borderRadius: 10,
-    alignItems: 'center'
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#666'
   }
 });
 
